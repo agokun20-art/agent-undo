@@ -4,6 +4,8 @@
 
 - Retain the newest 100 checkpoints by default, with a configurable limit and
   a manual `undoturn prune --dry-run` preview that preserves pending redo steps.
+- Checkpoint and undo parent-repository edits in projects with tracked
+  submodules, without touching the submodule checkouts.
 
 ## 0.1.0
 
