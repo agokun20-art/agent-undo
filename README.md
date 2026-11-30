@@ -19,7 +19,7 @@ Or clone the repository, then pack and install:
 git clone https://github.com/agokun20-art/agent-undo.git
 cd agent-undo
 npm pack
-npm install -g ./undoturn-0.1.0.tgz
+npm install -g ./undoturn-0.2.0.tgz
 ```
 
 ## Quick start

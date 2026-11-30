@@ -32,8 +32,8 @@ jobs:
       - name: Install and run packed CLI
         shell: bash
         run: |
-          npm pack
-          npm install -g --prefix "$RUNNER_TEMP/undoturn-install" ./undoturn-0.1.0.tgz
+          tarball="$(npm pack)"
+          npm install -g --prefix "$RUNNER_TEMP/undoturn-install" "./$tarball"
           export PATH="$RUNNER_TEMP/undoturn-install/bin:$PATH"
           undoturn --help
           mkdir "$RUNNER_TEMP/undoturn-smoke"
