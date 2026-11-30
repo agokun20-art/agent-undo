@@ -141,6 +141,60 @@ test('linked worktrees have independent histories', (t) => {
   assert.match(undo('list'), /main checkpoint/);
 });
 
+test('a project hook checkpoints parent edits without touching a tracked submodule', (t) => {
+  const child = fixture(t);
+  const parent = fixture(t);
+  const path = 'vendor/child repo';
+  child.put('child.txt', 'original');
+  child.git('add', 'child.txt');
+  child.git('commit', '-qm', 'child baseline');
+  const initialChild = child.git('rev-parse', 'HEAD');
+  parent.git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
+    child.cwd, path);
+  parent.put('parent.txt', 'before');
+  parent.git('add', 'parent.txt');
+  parent.git('commit', '-qm', 'parent baseline');
+  parent.git('config', 'submodule.recurse', 'true');
+  parent.git('config', 'diff.ignoreSubmodules', 'all');
+  parent.undo('install', 'codex');
+
+  const hooks = JSON.parse(parent.read('.codex/hooks.json'));
+  const [, ...hookArgs] = hooks.hooks.UserPromptSubmit[0].hooks[0].command.split(' ');
+  const hookResult = execFileSync(process.execPath, [cli, ...hookArgs],
+    { ...options, cwd: parent.cwd, input: '{}' }).trim();
+  assert.equal(hookResult, '{}');
+  assert.match(parent.undo('list'), /Before codex turn/);
+  parent.put('parent.txt', 'after');
+  parent.put(`${path}/child.txt`, 'local child edit');
+  parent.put(`${path}/untracked.txt`, 'untracked child file');
+  parent.undo('undo');
+  assert.equal(parent.read('parent.txt'), 'before');
+  parent.undo('redo');
+  assert.equal(parent.read('parent.txt'), 'after');
+  assert.equal(parent.read(`${path}/child.txt`), 'local child edit');
+  assert.equal(parent.read(`${path}/untracked.txt`), 'untracked child file');
+  assert.equal(parent.git('-C', path, 'rev-parse', 'HEAD'), initialChild);
+
+  parent.git('-C', path, '-c', 'user.name=Test', '-c', 'user.email=test@localhost',
+    'commit', '-qm', 'advanced submodule', '--allow-empty');
+  const advancedChild = parent.git('-C', path, 'rev-parse', 'HEAD');
+  assert.match(parent.undo('diff'), new RegExp(`Subproject commit ${advancedChild}`));
+  assert.match(parent.fails('undo').stderr, /Restore would change a submodule/);
+  assert.equal(parent.git('-C', path, 'rev-parse', 'HEAD'), advancedChild);
+  assert.equal(parent.read('parent.txt'), 'after');
+  assert.equal(parent.read(`${path}/child.txt`), 'local child edit');
+});
+
+test('checkpoint still rejects an untracked embedded Git repository', (t) => {
+  const { git, put, undo, fails } = fixture(t);
+  git('init', '-q', 'embedded');
+  git('-C', 'embedded', '-c', 'user.name=Test', '-c', 'user.email=test@localhost',
+    'commit', '-qm', 'embedded baseline', '--allow-empty');
+  put('parent.txt', 'before');
+  assert.match(fails('checkpoint').stderr, /Embedded Git repositories not tracked as submodules/);
+  assert.equal(undo('list'), 'No checkpoints.');
+});
+
 test('recording a checkpoint automatically retains the newest 100', (t) => {
   const { git, undo, put } = fixture(t);
   const tree = git('write-tree');

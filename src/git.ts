@@ -27,6 +27,11 @@ export function retention(value = process.env.UNDOTURN_KEEP): number {
 
 type PruneResult = { removed: number; retained: number; tip?: string };
 
+function gitlinkPaths(staged: Buffer): string[] {
+  return staged.toString('latin1').split('\0').filter((entry) => entry.startsWith('160000 '))
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1));
+}
+
 function run(cwd: string, args: string[], options: GitOptions = {}, deadline?: number): Buffer {
   const remaining = deadline === undefined ? undefined : deadline - Date.now();
   if (remaining !== undefined && remaining <= 0) throw new Error('Checkpoint hook timed out.');
@@ -99,8 +104,9 @@ export class Repo {
       if (index.length) this.git(['update-index', '-z', '--index-info'], { env, input: index });
       this.git(['-c', 'core.sparseCheckout=false', 'add', '-A', '--', '.'], { env });
       const staged = this.git(['ls-files', '--stage', '-z'], { env });
-      if (staged.toString('latin1').split('\0').some((entry) => entry.startsWith('160000 '))) {
-        throw new Error('Submodules and embedded Git repositories are not supported.');
+      const trackedSubmodules = new Set(gitlinkPaths(index));
+      if (gitlinkPaths(staged).some((path) => !trackedSubmodules.has(path))) {
+        throw new Error('Embedded Git repositories not tracked as submodules are not supported.');
       }
       return this.value(['write-tree'], { env });
     });
@@ -246,6 +252,11 @@ export class Repo {
 
   private apply(current: string, target: string): void {
     if (current === target) return;
+    const changes = this.git(['diff-tree', '--raw', '-r', '-z', '--no-renames', '--ignore-submodules=none',
+      current, target, '--']).toString('latin1').split('\0');
+    if (changes.some((entry, index) => index % 2 === 0 && /^:(?:160000 |\d{6} 160000 )/.test(entry))) {
+      throw new Error('Restore would change a submodule. Undoturn only restores parent-repository files.');
+    }
     const ignored = this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])
       .toString('latin1').split('\0').filter(Boolean).map((path) => path.replace(/\/$/, ''));
     const paths = this.git(['ls-tree', '-r', '--name-only', '-z', target])
@@ -265,8 +276,9 @@ export class Repo {
     }
     this.withIndex((env) => {
       this.git(['-c', 'core.sparseCheckout=false', 'read-tree', current], { env });
-      this.git(['update-index', '--refresh'], { env });
-      this.git(['-c', 'core.sparseCheckout=false', 'read-tree', '-m', '-u', current, target], { env });
+      this.git(['update-index', '--ignore-submodules', '--refresh'], { env });
+      this.git(['-c', 'core.sparseCheckout=false', 'read-tree', '--no-recurse-submodules',
+        '-m', '-u', current, target], { env });
     });
   }
 
@@ -322,7 +334,7 @@ export class Repo {
   diff(id?: string): Buffer {
     const target = id ? this.resolveCheckpoint(id) : this.ref(checkpoints);
     if (!target) throw new Error('No checkpoints. Run undoturn checkpoint first.');
-    return this.git(['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv',
+    return this.git(['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none',
       this.tree(target), this.snapshot(), '--']);
   }
 

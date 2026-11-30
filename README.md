@@ -90,8 +90,11 @@ to confirm a hook ran and `checkpoint` to show any snapshot errors.
 
 Snapshots remain in the local Git object database. They are not part of a
 normal branch push, but may contain sensitive files that were not ignored
-or are already tracked. Sparse checkouts, submodules, and embedded Git
-repositories are not supported.
+or are already tracked. In a repository with tracked submodules, undoturn
+checkpoints the parent repository without saving the submodules' local edits.
+Undo and redo leave submodule checkouts alone and refuse a restore that would
+change a submodule's recorded commit or path. Sparse checkouts and embedded
+Git repositories that are not tracked as submodules are not supported.
 
 ## Checkpoint retention
 
