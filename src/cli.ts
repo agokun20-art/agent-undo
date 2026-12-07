@@ -108,7 +108,7 @@ async function main([command, ...args]: string[]): Promise<void> {
       break;
     case 'diff':
       if (args.length > 1) throw new Error('Usage: undoturn diff [id]');
-      process.stdout.write(repo.diff(args[0]));
+      await repo.diff(args[0]);
       break;
     case 'install':
     case 'uninstall': {

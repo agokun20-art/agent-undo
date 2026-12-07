@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Stream `undoturn diff` output so patches larger than 64 MiB no longer fail.
+
 ## 0.2.0
 
 - Retain the newest 100 checkpoints by default, with a configurable limit and

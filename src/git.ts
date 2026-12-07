@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -331,11 +331,19 @@ export class Repo {
     return latest ? this.git(['log', '--first-parent', '--format=%h %ci %s', latest]).toString() : '';
   }
 
-  diff(id?: string): Buffer {
+  async diff(id?: string): Promise<void> {
     const target = id ? this.resolveCheckpoint(id) : this.ref(checkpoints);
     if (!target) throw new Error('No checkpoints. Run undoturn checkpoint first.');
-    return this.git(['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none',
-      this.tree(target), this.snapshot(), '--']);
+    const args = ['--no-optional-locks', '--no-pager', 'diff', '--binary', '--no-color', '--no-ext-diff',
+      '--no-textconv', '--ignore-submodules=none', this.tree(target), this.snapshot(), '--'];
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn('git', args, { cwd: this.root, stdio: ['ignore', 'inherit', 'inherit'] });
+      child.once('error', reject);
+      child.once('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error('Git diff failed.'));
+      });
+    });
   }
 
   status(): string {
