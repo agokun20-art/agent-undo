@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,23 @@ test('undo and redo restore the full working tree without changing HEAD, index o
   assert.equal(read('local.ignored'), 'local after');
   assert.deepEqual(readFileSync(file('.git/index')), index);
   assert.equal(git('rev-parse', 'HEAD'), head);
+});
+
+test('diff streams patches larger than 64 MiB to stdout', (t) => {
+  const { cwd, file, put, undo } = fixture(t);
+  undo('checkpoint');
+  const contents = ('x'.repeat(1023) + '\n').repeat(2048);
+  for (let i = 0; i < 33; i++) put(`file-${i}.txt`, contents);
+
+  const output = file('.git/diff.patch');
+  const fd = openSync(output, 'w');
+  try {
+    const diff = spawnSync(process.execPath, [cli, 'diff'], { ...options, cwd, stdio: ['ignore', fd, 'pipe'] });
+    assert.equal(diff.status, 0, diff.stderr);
+  } finally {
+    closeSync(fd);
+  }
+  assert.ok(statSync(output).size >= 33 * contents.length);
 });
 
 test('multi-step undo, restore by ID and redo work before the first Git commit', (t) => {
