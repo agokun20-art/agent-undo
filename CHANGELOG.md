@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Stream `undoturn diff` output so patches larger than 64 MiB no longer fail.
+- Don't report a Git failure when a reader like `head` closes a diff pipe early.
 
 ## 0.2.0
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,6 +104,21 @@ test('diff streams patches larger than 64 MiB to stdout', (t) => {
     closeSync(fd);
   }
   assert.ok(statSync(output).size >= 33 * contents.length);
+});
+
+test('diff succeeds when a downstream reader closes the pipe early', { skip: process.platform === 'win32' }, async (t) => {
+  const { cwd, put, undo } = fixture(t);
+  undo('checkpoint');
+  put('large.txt', ('x'.repeat(1023) + '\n').repeat(2048));
+
+  const child = spawn(process.execPath, [cli, 'diff'], { cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const closed = once(child, 'close');
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+  child.stdout.once('data', () => child.stdout.destroy());
+
+  assert.deepEqual(await closed, [0, null], stderr);
+  assert.equal(stderr, '');
 });
 
 test('multi-step undo, restore by ID and redo work before the first Git commit', (t) => {
