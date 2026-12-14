@@ -339,8 +339,8 @@ export class Repo {
     await new Promise<void>((resolve, reject) => {
       const child = spawn('git', args, { cwd: this.root, stdio: ['ignore', 'inherit', 'inherit'] });
       child.once('error', reject);
-      child.once('close', (code) => {
-        if (code === 0) resolve();
+      child.once('close', (code, signal) => {
+        if (code === 0 || signal === 'SIGPIPE') resolve();
         else reject(new Error('Git diff failed.'));
       });
     });

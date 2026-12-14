@@ -83,7 +83,8 @@ aren't tracked by Git.
 
 Checkpoints aren't isolated by agent session: undo also reverts manual edits
 made after the target checkpoint. Run `diff` before undo if you aren't sure
-what would change, and wait for the agent to stop writing first. A newly
+what would change, or use `undoturn diff | head -n 40` for a short preview.
+Wait for the agent to stop writing before undoing. A newly
 recorded checkpoint after an undo starts a new timeline and clears redo.
 Hook errors are intentionally silent and don't block the agent; use `list`
 to confirm a hook ran and `checkpoint` to show any snapshot errors.
